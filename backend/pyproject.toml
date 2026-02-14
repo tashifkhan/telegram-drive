@@ -1,0 +1,7 @@
+[project]
+name = "telegram-drive-api"
+version = "0.1.0"
+description = "Backend and orgestrator for Telegram Drive"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
