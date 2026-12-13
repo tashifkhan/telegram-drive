@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Manage a Telegram Drive install. Run ./install.sh first.
+set -euo pipefail
+
+DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+cd "$DIR"
+
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+  B=$'\e[1m'; D=$'\e[2m'; R=$'\e[31m'; G=$'\e[32m'; C=$'\e[36m'; N=$'\e[0m'
+else
+  B=""; D=""; R=""; G=""; C=""; N=""
+fi
+ok()  { printf '%s✓%s %s\n' "$G" "$N" "$*"; }
+die() { printf '%s✗%s %s\n' "$R" "$N" "$*" >&2; exit 1; }
+
+env_value() { [[ -f .env ]] && sed -n "s/^$1=//p" .env | tail -1 || true; }
+
+[[ -f .env ]] || die "No .env here. Run ./install.sh first."
+MODE=$(env_value TGDRIVE_MODE)
+PORT=$(env_value PORT)
+SERVICE=$(env_value TGDRIVE_SERVICE)
+PIDFILE="$DIR/data/server.pid"
+LOG="$DIR/data/server.log"
+
+compose() {
+  if docker compose version >/dev/null 2>&1; then docker compose "$@"; else docker-compose "$@"; fi
+}
+
+# tgdrive ARGS: run the admin CLI next to the data, inside the container or the venv.
+tgdrive() {
+  if [[ $MODE == docker ]]; then
+    local flags=(-T)
+    [[ -t 0 && -t 1 ]] && flags=()
+    if compose ps --status running -q drive 2>/dev/null | grep -q .; then
+      compose exec ${flags[@]+"${flags[@]}"} drive tgdrive "$@"
+    else
+      compose run --rm ${flags[@]+"${flags[@]}"} drive tgdrive "$@"
+    fi
+  else
+    (cd backend && uv run --no-dev --env-file ../.env tgdrive "$@")
+  fi
+}
+
+source_running() { [[ -f $PIDFILE ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
+
+start() {
+  if [[ $MODE == docker ]]; then compose up -d; return; fi
+  if [[ $SERVICE == systemd ]]; then systemctl --user start telegram-drive; return; fi
+  if source_running; then ok "Already running (pid $(cat "$PIDFILE"))"; return; fi
+  mkdir -p data
+  (cd backend && nohup uv run --no-dev --env-file ../.env telegram-drive >>"$LOG" 2>&1 & echo $! >"$PIDFILE")
+  ok "Started (pid $(cat "$PIDFILE")), log in data/server.log"
+}
+
+stop() {
+  if [[ $MODE == docker ]]; then compose stop; return; fi
+  if [[ $SERVICE == systemd ]]; then systemctl --user stop telegram-drive; return; fi
+  if source_running; then
+    pkill -P "$(cat "$PIDFILE")" 2>/dev/null || true
+    kill "$(cat "$PIDFILE")" 2>/dev/null || true
+    rm -f "$PIDFILE"
+    ok "Stopped"
+  else
+    ok "Not running"
+  fi
+}
+
+restart() { stop; start; }
+
+logs() {
+  if [[ $MODE == docker ]]; then compose logs -f --tail 100 drive
+  elif [[ $SERVICE == systemd ]]; then journalctl --user -u telegram-drive -f -n 100
+  else tail -n 100 -f "$LOG"
+  fi
+}
+
+status() {
+  local health="http://127.0.0.1:${PORT}/api/health"
+  if curl -fsS "$health" >/dev/null 2>&1; then
+    ok "Server is up on port $PORT"
+  else
+    printf '%s✗%s Server is not answering on port %s\n' "$R" "$N" "$PORT"
+  fi
+  tgdrive status "$@"
+}
+
+update() {
+  if [[ -d .git ]]; then git pull --ff-only; fi
+  if [[ $MODE == docker ]]; then
+    compose build
+    compose up -d
+  else
+    (cd backend && uv sync --frozen --no-dev)
+    (cd web && bun install --frozen-lockfile && bun run build)
+    restart
+  fi
+  ok "Updated"
+}
+
+backup() {
+  local out="${1:-$DIR/backups}" stamp file
+  stamp=$(date +%Y%m%d-%H%M%S)
+  mkdir -p "$out"
+  file="$out/tgdrive-$stamp.db"
+  # SQLite's own backup is safe while the server writes.
+  if [[ $MODE == docker ]]; then
+    tgdrive_python "import sqlite3; s=sqlite3.connect('/data/tgdrive.db'); d=sqlite3.connect('/data/backup.db'); s.backup(d); d.close()"
+    mv "$DIR/data/backup.db" "$file"
+  else
+    (cd backend && uv run --no-dev python -c "import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d); d.close()" "$DIR/data/tgdrive.db" "$file")
+  fi
+  ok "Saved $file"
+  printf '%sFiles kept on this machine are in data/objects. Files in Telegram stay there.%s\n' "$D" "$N"
+}
+
+tgdrive_python() {
+  if compose ps --status running -q drive 2>/dev/null | grep -q .; then
+    compose exec -T drive python -c "$1"
+  else
+    compose run --rm -T drive python -c "$1"
+  fi
+}
+
+help() {
+  cat <<EOF
+${B}./drive${N} ${D}manage this Telegram Drive ($MODE, port $PORT)${N}
+
+  ${C}start${N} | ${C}stop${N} | ${C}restart${N}
+  ${C}status${N}              server, Telegram and storage at a glance
+  ${C}logs${N}                follow the server log
+  ${C}setup${N}               admin account and Telegram questions again
+  ${C}update${N}              pull the latest code, rebuild, restart
+  ${C}backup${N} [dir]        copy the database (default: ./backups)
+  ${C}users${N}               list accounts
+  ${C}create-user${N} EMAIL   add an account (--admin to make it an admin)
+  ${C}reset-password${N} EMAIL
+  ${C}promote${N} EMAIL       make an account admin (--demote to undo)
+  ${C}tgdrive${N} ...         any other admin command, see ./drive tgdrive --help
+EOF
+}
+
+cmd=${1:-help}
+shift || true
+case $cmd in
+  start|stop|restart|logs|status|update|backup|help) "$cmd" "$@" ;;
+  setup)
+    [[ $MODE == docker ]] && compose stop >/dev/null 2>&1 || true
+    [[ $MODE != docker ]] && source_running && stop
+    tgdrive setup "$@"
+    start
+    ;;
+  users|create-user|reset-password|promote|import-channel|runs|files) tgdrive "$cmd" "$@" ;;
+  tgdrive) tgdrive "$@" ;;
+  -h|--help) help ;;
+  *) help >&2; die "Unknown command: $cmd" ;;
+esac

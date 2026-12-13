@@ -1,0 +1,14 @@
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/data
+**/.env
+**/.env.*
+web/dist
+frontend
+.git
+*.html
+install.sh
+compose.yaml
