@@ -1,0 +1,562 @@
+/* ══════════════════════════════════════════════════════
+   theme.css, the one place design tokens live.
+   Colors, fonts, stamp shadows, radii and z-layers are defined here and
+   nowhere else. Pages and components consume the variables; they never
+   declare their own palette. `bun run check:theme` fails the build on
+   color literals outside this file.
+
+   Theme switch: data-theme="light" | "dark" on <html>, set before paint by
+   the boot script in BaseLayout (src/lib/theme.ts has the matching
+   theme-color values for the browser chrome).
+   ══════════════════════════════════════════════════════ */
+
+:root,
+[data-theme="light"] {
+	/* ── control sizes: every button/input in a row shares one height ── */
+	--ctl-h: 36px;
+	--ctl-h-sm: 30px;
+
+	/* ── borders ── */
+	--border-thin: 2px solid var(--ink);
+	--border-thick: 3px solid var(--ink);
+
+	/* ── layers ── */
+	--z-rail: 20;
+	--z-topbar: 30;
+	--z-drawer: 60;
+	--z-overlay: 80;
+	--z-toast: 100;
+
+	/* ── motion ── */
+	--ease-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
+	--dur-fast: 0.1s;
+	--dur-base: 0.18s;
+
+	/* ── overlays ── */
+	--backdrop: rgba(25, 23, 19, 0.45);
+	--scrim: rgba(0, 0, 0, 0.34);
+	--shadow-drawer: 8px 0 24px rgba(0, 0, 0, 0.28);
+	--shade: #000;
+
+	/* ── status ── */
+	--warn: #92400e;
+	--warn-bg: #fef3c7;
+
+	/* ── tape and sticky notes ── */
+	--tape-bright: rgba(255, 235, 130, 0.78);
+	--tape-edge: rgba(0, 0, 0, 0.3);
+	--tape-lift: 0 2px 4px rgba(0, 0, 0, 0.15);
+
+	/* ── dark-mode surfaces for table heads and rows (light uses the defaults) ── */
+	--surface-head: #ebe4d4;
+	--surface-row: #fffef8;
+
+	/* ── terminal chrome (macOS window dots) ── */
+	--term-red: #ff5f57;
+	--term-yellow: #febc2e;
+	--term-green: #28c840;
+
+	/* ── /write/ editor syntax ── */
+	--write-tag: #c2410c;
+	--write-attr: #15803d;
+
+	/* ── inline code on light stamps (notes, callouts), same in both themes ── */
+	--code-on-stamp-bg: rgba(255, 255, 255, 0.72);
+	--code-on-stamp-fg: #191713;
+	--code-on-stamp-border: rgba(25, 23, 19, 0.14);
+
+	/* ── third-party brand marks (comment persona avatars) ── */
+	--brand-claude: #d97757;
+	--brand-gemini: #2563eb;
+	--brand-gpt: #10a37f;
+	--brand-deepseek: #1e40af;
+	--brand-antigravity: #9333ea;
+	--on-brand: #fff;
+	/* full-colour logos sit on this tile in both themes */
+	--brand-tile: #fff;
+	--brand-tile-edge: rgba(0, 0, 0, 0.12);
+
+	--paper: #f6f3ea;
+	--ink: #191713;
+	--hl: #f2e14c;
+	/* text painted ON yellow stamps, always dark for WCAG */
+	--on-hl: #191713;
+	/* text on pink fills (hover buttons, etc.) */
+	--on-pink: #191713;
+	--pink: #ff5d8f;
+	--tape: rgba(224, 210, 160, 0.75);
+	--white: #fffef8;
+	--muted-ink: #5c564e;
+	--miss: #c23b3b;
+	--ok: #1f7a4c;
+
+	/* surfaces / chrome derived from paper */
+	--topbar-bg: rgba(246, 243, 234, 0.92);
+	--bar-track: #e8e2d4;
+	--line-soft: #d9d2c3;
+	--row-hover: rgba(242, 225, 76, 0.18);
+	--miss-bg: #fde8e8;
+	--tag-yes: #d8f3e4;
+	--tag-no: #fde0e0;
+	--ink-band-muted: #d9d2c3;
+	--alert-bg: #ffd6e2;
+	--code-bg: #ebe4d4;
+	--sticky-hover: #fffef0;
+	--pre-bg: #191713;
+	--pre-fg: #f6f3ea;
+	--theme-color: #f6f3ea;
+	--grain-opacity: 0.45;
+	--grain-dot: rgba(0, 0, 0, 0.035);
+	--grain-blend: multiply;
+	--tape-shadow: rgba(0, 0, 0, 0.1);
+	--strip-shadow: rgba(255, 255, 255, 0.15);
+	--shadow-ink: var(--ink);
+}
+
+[data-theme="dark"] {
+	--backdrop: rgba(0, 0, 0, 0.6);
+	--warn: #fbbf24;
+	--warn-bg: #33270f;
+	--surface-head: #191d24;
+	--surface-row: #161a20;
+	--write-tag: #fb923c;
+	--write-attr: #4ade80;
+	/* inky tactile obsidian slate, rich, clean, sleek carbon background */
+	--paper: #0c0e11;
+	/* body text: crisp high-contrast ivory, zero eye glare */
+	--ink: #f0f3f6;
+	/*
+	 * Yellow stamp: bright riso gold.
+	 * NEVER put --ink (light) on --hl, use --on-hl instead.
+	 */
+	--hl: #f5d033;
+	--on-hl: #0c0e11;
+	--on-pink: #0c0e11;
+	--pink: #ff578f;
+	--tape: rgba(215, 185, 110, 0.25);
+	/* card surface: cleanly elevated off paper with subtle depth */
+	--white: #15181d;
+	--muted-ink: #949ea8;
+	--miss: #f87171;
+	--ok: #34d399;
+
+	--topbar-bg: rgba(12, 14, 17, 0.94);
+	--bar-track: #1d2229;
+	--line-soft: #282f38;
+	--row-hover: rgba(245, 208, 51, 0.12);
+	--miss-bg: #2c1417;
+	--tag-yes: #132b1e;
+	--tag-no: #321418;
+	--ink-band-muted: #848f9e;
+	--alert-bg: #2d1622;
+	--code-bg: #191d23;
+	--sticky-hover: #1c2027;
+	/* code blocks stay a touch darker than cards */
+	--pre-bg: #08090c;
+	--pre-fg: #f0f3f6;
+	--theme-color: #0c0e11;
+	--grain-opacity: 0.20;
+	--grain-dot: rgba(255, 255, 255, 0.05);
+	--grain-blend: overlay;
+	--tape-shadow: rgba(0, 0, 0, 0.55);
+	--strip-shadow: rgba(0, 0, 0, 0.55);
+	--shadow-ink: #000000;
+}
+
+/* Scale tokens. Dump declares these in a Tailwind @theme block. This app
+   reads them as plain custom properties, and each skin overrides the fonts. */
+:root {
+	--font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+	--font-display: "Anton", sans-serif;
+	--font-hand: "Caveat", cursive;
+	--font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+	--shadow-stamp-sm: 2px 2px 0 var(--ink);
+	--shadow-stamp-md: 3px 3px 0 var(--ink);
+	--shadow-stamp-lg: 4px 4px 0 var(--ink);
+	--shadow-stamp-xl: 5px 5px 0 var(--ink);
+	--shadow-stamp-2xl: 6px 6px 0 var(--ink);
+	--radius-none: 0;
+	--radius-sm: 0.25rem;
+	--radius-md: 0.5rem;
+	--radius-pill: 999px;
+}
+
+/* Design skins are independent of the light/dark preference. Source palettes:
+   sleeck.dev/src/styles/global.css and taf.sh/src/styles/global.css. */
+[data-skin="sleeck"] {
+	--font-sans: "DM Sans", sans-serif;
+	--font-display: "Space Mono", monospace;
+	--font-mono: "Space Mono", monospace;
+	--font-hand: "DM Sans", sans-serif;
+	--paper: #e0d6ff;
+	--ink: #000000;
+	--white: #ffffff;
+	--hl: #c4f042;
+	--pink: #c4f042;
+	--on-hl: #000000;
+	--on-pink: #000000;
+	--muted-ink: #51446a;
+	--line-soft: #ad9bcf;
+	--topbar-bg: #e0d6ff;
+	--code-bg: #cec1ed;
+	--surface-head: #cec1ed;
+	--surface-row: #ffffff;
+	--bar-track: #cec1ed;
+	--row-hover: #c4f04230;
+	--sticky-hover: #f0eaff;
+	--theme-color: #e0d6ff;
+	--grain-opacity: 0;
+	--shadow-ink: #000000;
+	--tape: rgba(196, 240, 66, 0.28);
+}
+[data-skin="sleeck"][data-theme="dark"] {
+	--tape: rgba(196, 240, 66, 0.18);
+	--paper: #1a1333;
+	--ink: #e8e0ff;
+	--white: #0f0c1a;
+	--muted-ink: #b9accf;
+	--line-soft: #45365f;
+	--topbar-bg: #1a1333;
+	--code-bg: #241a40;
+	--surface-head: #241a40;
+	--surface-row: #0f0c1a;
+	--bar-track: #241a40;
+	--sticky-hover: #2c2148;
+	--theme-color: #1a1333;
+	--shadow-ink: #e8e0ff;
+}
+[data-skin="taf"] {
+	--font-sans: "Inter Variable", sans-serif;
+	--font-display: "Inter Tight Variable", "Inter Variable", sans-serif;
+	--font-mono: "IBM Plex Mono", monospace;
+	--font-hand: "Inter Variable", sans-serif;
+	--paper: #f6f1e9;
+	--white: #fdfaf4;
+	--ink: #171615;
+	--hl: #0f7a6c;
+	--pink: #0f7a6c;
+	--on-hl: #ffffff;
+	--on-pink: #ffffff;
+	--muted-ink: #5f5956;
+	--line-soft: #ded4c5;
+	--topbar-bg: #f6f1e9;
+	--code-bg: #ece5da;
+	--bar-track: #ece5da;
+	--surface-head: #ece5da;
+	--surface-row: #fdfaf4;
+	--row-hover: #0f7a6c19;
+	--sticky-hover: #fffdf8;
+	--theme-color: #f6f1e9;
+	--tape: #0f7a6c22;
+	--grain-opacity: 0.12;
+	--border-thin: 1px solid var(--line-soft);
+	--border-thick: 1px solid var(--line-soft);
+	--shadow-ink: transparent;
+	--shadow-stamp-sm: none;
+	--shadow-stamp-md: none;
+	--shadow-stamp-lg: none;
+	--shadow-stamp-xl: none;
+	--shadow-stamp-2xl: none;
+}
+[data-skin="taf"][data-theme="dark"] {
+	--paper: #0e0d0d;
+	--white: #151313;
+	--ink: #f2f1f0;
+	--hl: #4fd1c5;
+	--pink: #4fd1c5;
+	--on-hl: #04211f;
+	--on-pink: #04211f;
+	--muted-ink: #a19c9b;
+	--line-soft: #2c2828;
+	--topbar-bg: #0e0d0d;
+	--code-bg: #1c1a1a;
+	--bar-track: #1c1a1a;
+	--surface-head: #1c1a1a;
+	--surface-row: #151313;
+	--row-hover: #4fd1c524;
+	--sticky-hover: #1c1a1a;
+	--theme-color: #0e0d0d;
+	--tape: #4fd1c524;
+}
+[data-preview="zine"] { --sample-font: "Anton", sans-serif; --sample-paper: #f6f3ea; --sample-ink: #191713; --sample-accent: #f2e14c; }
+[data-preview="sleeck"] { --sample-font: "Space Mono", monospace; --sample-paper: #e0d6ff; --sample-ink: #000000; --sample-accent: #c4f042; }
+[data-preview="taf"] { --sample-font: "Inter Tight Variable", sans-serif; --sample-paper: #f6f1e9; --sample-ink: #171615; --sample-accent: #0f7a6c; }
+
+/* jiit-campus-updates/campus-updates/app/globals.css and layout.tsx. */
+[data-skin="bubblegum"] {
+	--font-sans: "Antic", sans-serif;
+	--font-display: "Antic", sans-serif;
+	--font-hand: "Antic", sans-serif;
+	--font-mono: "JetBrains Mono", monospace;
+	--paper: oklch(0.9399 0.0203 345.6985);
+	--ink: oklch(0.4712 0 0);
+	--white: oklch(0.9498 0.0500 86.8891);
+	--hl: oklch(0.6209 0.1801 348.1385);
+	--pink: var(--hl);
+	--on-hl: #ffffff;
+	--on-pink: var(--on-hl);
+	--muted-ink: oklch(0.4712 0 0);
+	--line-soft: oklch(0.6209 0.1801 348.1385);
+	--code-bg: oklch(0.8800 0.0504 212.0952);
+	--alert-bg: oklch(0.9195 0.0801 87.6670);
+	--shadow-ink: color-mix(in oklab, var(--pink) 75%, var(--ink));
+	--shadow-stamp-sm: 3px 3px 0 var(--shadow-ink);
+	--shadow-stamp-md: 4px 4px 0 var(--shadow-ink);
+	--shadow-stamp-lg: 5px 5px 0 var(--shadow-ink);
+	--shadow-stamp-xl: 6px 6px 0 var(--shadow-ink);
+	--shadow-stamp-2xl: 8px 8px 0 var(--shadow-ink);
+	--shadow-drawer: var(--shadow-stamp-xl);
+	--border-thin: 2px solid var(--line-soft);
+	--border-thick: 3px solid var(--line-soft);
+	--theme-color: #f6e6ee;
+}
+[data-skin="bubblegum"][data-theme="dark"] {
+	--paper: oklch(0.2497 0.0305 234.1628);
+	--ink: oklch(0.9306 0.0197 349.0785);
+	--white: oklch(0.2902 0.0299 233.5352);
+	--hl: oklch(0.9195 0.0801 87.6670);
+	--pink: oklch(0.7794 0.0803 4.1330);
+	--on-hl: oklch(0.2497 0.0305 234.1628);
+	--muted-ink: oklch(0.7794 0.0803 4.1330);
+	--line-soft: var(--pink);
+	--code-bg: oklch(0.2713 0.0086 255.5780);
+	--alert-bg: oklch(0.3093 0.0305 232.0027);
+	--shadow-ink: #08151d;
+	--theme-color: #12242e;
+}
+
+/* tashif.codes' original Simple palette and typography, from global.css. */
+[data-skin="simple"] {
+	--border-thin: 1px solid var(--line-soft);
+	--border-thick: 1px solid var(--line-soft);
+	--font-sans: "Lexend Variable", sans-serif;
+	--font-display: "Lexend Variable", sans-serif;
+	--font-hand: "Lexend Variable", sans-serif;
+	--font-mono: "JetBrains Mono", monospace;
+	--paper: oklch(0.9383 0.0042 236.4993);
+	--ink: oklch(0.3211 0 0);
+	--white: #ffffff;
+	--hl: oklch(0.6397 0.1720 36.4421);
+	--pink: var(--hl);
+	--on-hl: #ffffff;
+	--on-pink: var(--on-hl);
+	--muted-ink: oklch(0.4461 0.0263 256.8018);
+	--line-soft: oklch(0.9022 0.0052 247.8822);
+	--code-bg: oklch(0.9670 0.0029 264.5419);
+	--alert-bg: oklch(0.9119 0.0222 243.8174);
+	--shadow-ink: transparent;
+	--shadow-stamp-sm: none;
+	--shadow-stamp-md: none;
+	--shadow-stamp-lg: none;
+	--shadow-stamp-xl: none;
+	--shadow-stamp-2xl: none;
+	--theme-color: #e8ebed;
+}
+[data-skin="simple"][data-theme="dark"] {
+	--paper: #09090f;
+	--ink: #dce1ec;
+	--white: #0d0e15;
+	--muted-ink: #9ea5b8;
+	--line-soft: #1a1d2a;
+	--code-bg: #11131c;
+	--alert-bg: #1a1d2a;
+	--theme-color: #09090f;
+}
+
+:is([data-skin="bubblegum"], [data-skin="simple"]) {
+	--topbar-bg: var(--paper);
+	--surface-head: var(--code-bg);
+	--surface-row: var(--white);
+	--bar-track: var(--code-bg);
+	--row-hover: color-mix(in oklab, var(--hl) 12%, transparent);
+	--sticky-hover: color-mix(in oklab, var(--white) 90%, var(--hl));
+	--tape: color-mix(in oklab, var(--hl) 20%, transparent);
+	--pre-bg: var(--code-bg);
+	--pre-fg: var(--ink);
+	--grain-opacity: 0;
+}
+
+[data-preview="bubblegum"] { --sample-font: "Antic", sans-serif; --sample-paper: #f6e6ee; --sample-ink: oklch(0.4712 0 0); --sample-accent: oklch(0.6209 0.1801 348.1385); }
+[data-preview="simple"] { --sample-font: "Lexend Variable", sans-serif; --sample-paper: #e8ebed; --sample-ink: oklch(0.3211 0 0); --sample-accent: oklch(0.6397 0.1720 36.4421); }
+
+/* Statlift/src/index.css. Kalam replaces Statlift's proprietary My-Hand font. */
+[data-skin="sketch"] {
+	--font-sans: "Kalam", "Recursive Mono Casual", cursive;
+	--font-display: var(--font-sans);
+	--font-hand: var(--font-sans);
+	--font-mono: "Recursive Mono Casual", monospace;
+	--paper: #ffffff;
+	--white: #f6f4ef;
+	--ink: #111111;
+	--muted-ink: #5d5a55;
+	--hl: #2447c7;
+	--pink: #2447c7;
+	--on-hl: #ffffff;
+	--on-pink: #ffffff;
+	--line-soft: #d9d5cc;
+	--code-bg: #eeebe4;
+	--sketch-wash: #eef1fd;
+	--ok: #17803d;
+	--miss: #b4461f;
+	--warn: #b4461f;
+	--theme-color: #ffffff;
+	--topbar-bg: var(--paper);
+	--surface-head: var(--code-bg);
+	--surface-row: var(--white);
+	--bar-track: var(--code-bg);
+	--row-hover: var(--sketch-wash);
+	--sticky-hover: var(--sketch-wash);
+	--alert-bg: var(--sketch-wash);
+	--tape: color-mix(in srgb, var(--hl) 14%, transparent);
+	--pre-bg: var(--white);
+	--pre-fg: var(--ink);
+	--sketch-pen: var(--ink);
+	--grain-opacity: 0;
+	--border-thin: 1px solid var(--line-soft);
+	--border-thick: 1.5px solid var(--ink);
+	--shadow-ink: transparent;
+	--shadow-drawer: none;
+	--shadow-stamp-sm: none;
+	--shadow-stamp-md: none;
+	--shadow-stamp-lg: none;
+	--shadow-stamp-xl: none;
+	--shadow-stamp-2xl: none;
+}
+[data-skin="sketch"][data-theme="dark"] {
+	--paper: #17181b;
+	--white: #1f2024;
+	--ink: #ecebe7;
+	--muted-ink: #a8a59e;
+	--hl: #93a8ff;
+	--pink: #93a8ff;
+	--on-hl: #17181b;
+	--on-pink: #17181b;
+	--line-soft: #3a3b40;
+	--code-bg: #27282d;
+	--sketch-wash: #22273a;
+	--ok: #6fcf8f;
+	--miss: #f0a07f;
+	--warn: #f0a07f;
+	--theme-color: #17181b;
+}
+[data-preview="sketch"] { --sample-font: "Kalam", cursive; --sample-paper: #ffffff; --sample-ink: #111111; --sample-accent: #2447c7; }
+
+/* Material 3 (m3.material.io). The --md-* roles below are the baseline
+   tonal-spot scheme for seed #6750a4, straight from
+   @material/material-color-utilities. src/lib/ui/material-theme.ts swaps
+   them for a reader-picked seed at runtime; everything Dump-specific maps
+   onto the roles, so only the roles change. */
+[data-skin="material"] {
+	--md-primary: #65558f;
+	--md-on-primary: #ffffff;
+	--md-primary-container: #e9ddff;
+	--md-on-primary-container: #4d3d75;
+	--md-secondary: #625b71;
+	--md-secondary-container: #e8def8;
+	--md-on-secondary-container: #4a4458;
+	--md-tertiary: #7e5260;
+	--md-on-tertiary: #ffffff;
+	--md-tertiary-container: #ffd9e3;
+	--md-on-tertiary-container: #633b48;
+	--md-error: #ba1a1a;
+	--md-error-container: #ffdad6;
+	--md-on-error-container: #93000a;
+	--md-surface: #fdf7ff;
+	--md-surface-container-lowest: #ffffff;
+	--md-surface-container-low: #f8f2fa;
+	--md-surface-container: #f2ecf4;
+	--md-surface-container-high: #ece6ee;
+	--md-surface-container-highest: #e6e0e9;
+	--md-on-surface: #1d1b20;
+	--md-on-surface-variant: #49454e;
+	--md-outline: #7a757f;
+	--md-outline-variant: #cac4cf;
+	--md-inverse-surface: #322f35;
+	--md-inverse-on-surface: #f5eff7;
+	--md-inverse-primary: #cfbdfe;
+
+	--font-sans: "Google Sans Flex Variable", "Roboto", system-ui, sans-serif;
+	--font-display: var(--font-sans);
+	--font-hand: var(--font-sans);
+	--font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+	--paper: var(--md-surface);
+	--white: var(--md-surface-container-low);
+	--ink: var(--md-on-surface);
+	--muted-ink: var(--md-on-surface-variant);
+	--hl: var(--md-primary);
+	--on-hl: var(--md-on-primary);
+	--pink: var(--md-tertiary);
+	--on-pink: var(--md-on-tertiary);
+	--miss: var(--md-error);
+	--miss-bg: var(--md-error-container);
+	--line-soft: var(--md-outline-variant);
+	--code-bg: var(--md-surface-container-high);
+	--alert-bg: var(--md-tertiary-container);
+	--topbar-bg: var(--md-surface-container);
+	--surface-head: var(--md-surface-container-high);
+	--surface-row: var(--md-surface-container-low);
+	--bar-track: var(--md-surface-container-highest);
+	--row-hover: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
+	--sticky-hover: var(--md-surface-container-high);
+	--tape: var(--md-secondary-container);
+	--pre-bg: var(--md-surface-container-highest);
+	--pre-fg: var(--md-on-surface);
+	--ink-band-muted: var(--md-outline-variant);
+	--theme-color: var(--md-surface);
+	--grain-opacity: 0;
+	--scrim: color-mix(in srgb, var(--shade) 32%, transparent);
+	--backdrop: var(--scrim);
+
+	--border-thin: 1px solid var(--md-outline-variant);
+	--border-thick: 1px solid var(--md-outline-variant);
+	--shadow-ink: transparent;
+	/* M3 elevation levels 1 to 5 (key + ambient shadow). */
+	--md-key: color-mix(in srgb, var(--shade) 30%, transparent);
+	--md-ambient: color-mix(in srgb, var(--shade) 15%, transparent);
+	--shadow-stamp-sm: 0 1px 2px var(--md-key), 0 1px 3px 1px var(--md-ambient);
+	--shadow-stamp-md: 0 1px 2px var(--md-key), 0 2px 6px 2px var(--md-ambient);
+	--shadow-stamp-lg: 0 1px 3px var(--md-key), 0 4px 8px 3px var(--md-ambient);
+	--shadow-stamp-xl: 0 2px 3px var(--md-key), 0 6px 10px 4px var(--md-ambient);
+	--shadow-stamp-2xl: 0 4px 4px var(--md-key), 0 8px 12px 6px var(--md-ambient);
+	--shadow-drawer: var(--shadow-stamp-xl);
+
+	/* M3 shape scale: small 8, medium 12, large 16, extra large 28. */
+	--radius-sm: 8px;
+	--radius-md: 12px;
+	--md-shape-l: 16px;
+	--md-shape-xl: 28px;
+	--ease-snap: cubic-bezier(0.2, 0, 0, 1);
+	--dur-base: 0.2s;
+}
+[data-skin="material"][data-theme="dark"] {
+	--md-primary: #cfbdfe;
+	--md-on-primary: #36275d;
+	--md-primary-container: #4d3d75;
+	--md-on-primary-container: #e9ddff;
+	--md-secondary: #cbc2db;
+	--md-secondary-container: #4a4458;
+	--md-on-secondary-container: #e8def8;
+	--md-tertiary: #efb8c8;
+	--md-on-tertiary: #4a2532;
+	--md-tertiary-container: #633b48;
+	--md-on-tertiary-container: #ffd9e3;
+	--md-error: #ffb4ab;
+	--md-error-container: #93000a;
+	--md-on-error-container: #ffdad6;
+	--md-surface: #141218;
+	--md-surface-container-lowest: #0f0d13;
+	--md-surface-container-low: #1d1b20;
+	--md-surface-container: #211f24;
+	--md-surface-container-high: #2b292f;
+	--md-surface-container-highest: #36343a;
+	--md-on-surface: #e6e0e9;
+	--md-on-surface-variant: #cac4cf;
+	--md-outline: #948f99;
+	--md-outline-variant: #49454e;
+	--md-inverse-surface: #e6e0e9;
+	--md-inverse-on-surface: #322f35;
+	--md-inverse-primary: #65558f;
+	--shade: #000;
+}
+[data-preview="material"] { --sample-font: "Google Sans Flex Variable", sans-serif; --sample-paper: var(--md-seed-paper, #fdf7ff); --sample-ink: var(--md-seed-ink, #1d1b20); --sample-accent: var(--md-seed-accent, #65558f); }

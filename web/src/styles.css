@@ -1,0 +1,138 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./theme.css";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/inter-tight";
+@import "@fontsource/ibm-plex-sans";
+@import "@fontsource/ibm-plex-mono";
+@import "@fontsource/anton";
+@import "@fontsource/caveat";
+@import "@fontsource/dm-sans";
+@import "@fontsource/space-mono";
+@import "@fontsource/antic";
+@import "@fontsource/jetbrains-mono";
+@import "@fontsource-variable/lexend";
+@import "@fontsource/kalam";
+@import "@fontsource-variable/google-sans-flex";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* The base-nova components style data-horizontal / data-vertical, while this
+   Base UI version marks orientation with data-orientation. Map one to the other. */
+@custom-variant data-horizontal (&[data-orientation="horizontal"]);
+@custom-variant data-vertical (&[data-orientation="vertical"]);
+
+/* shadcn tokens come from the active dump skin, so the skin picker restyles every component. */
+:root {
+  --radius: 0.75rem;
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--white);
+  --card-foreground: var(--ink);
+  --popover: var(--white);
+  --popover-foreground: var(--ink);
+  --primary: var(--hl);
+  --primary-foreground: var(--on-hl);
+  --secondary: var(--code-bg);
+  --secondary-foreground: var(--ink);
+  --muted: var(--code-bg);
+  --muted-foreground: var(--muted-ink);
+  --accent: color-mix(in oklab, var(--hl) 13%, var(--white));
+  --accent-foreground: var(--ink);
+  --destructive: oklch(0.58 0.22 27);
+  --border: var(--line-soft);
+  --input: var(--line-soft);
+  --ring: var(--hl);
+  --sidebar: var(--paper);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--hl);
+  --sidebar-primary-foreground: var(--on-hl);
+  --sidebar-accent: color-mix(in oklab, var(--hl) 16%, var(--paper));
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--line-soft);
+  --sidebar-ring: var(--hl);
+
+  /* file type colors, the way a drive tells a PDF from a sheet at a glance */
+  --kind-image: oklch(0.62 0.19 25);
+  --kind-video: oklch(0.6 0.2 300);
+  --kind-audio: oklch(0.65 0.17 50);
+  --kind-pdf: oklch(0.58 0.21 27);
+  --kind-doc: oklch(0.58 0.17 255);
+  --kind-sheet: oklch(0.6 0.15 150);
+  --kind-slides: oklch(0.72 0.16 75);
+  --kind-code: oklch(0.55 0.08 220);
+  --kind-folder: color-mix(in oklab, var(--hl) 70%, var(--ink));
+}
+[data-theme="dark"] {
+  --kind-image: oklch(0.74 0.15 25);
+  --kind-video: oklch(0.74 0.15 300);
+  --kind-audio: oklch(0.78 0.14 60);
+  --kind-pdf: oklch(0.72 0.17 27);
+  --kind-doc: oklch(0.74 0.13 255);
+  --kind-sheet: oklch(0.76 0.13 150);
+  --kind-slides: oklch(0.82 0.14 80);
+  --kind-code: oklch(0.74 0.07 220);
+  --kind-folder: var(--hl);
+}
+
+@theme inline {
+  --font-heading: var(--font-display);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-kind-image: var(--kind-image);
+  --color-kind-video: var(--kind-video);
+  --color-kind-audio: var(--kind-audio);
+  --color-kind-pdf: var(--kind-pdf);
+  --color-kind-doc: var(--kind-doc);
+  --color-kind-sheet: var(--kind-sheet);
+  --color-kind-slides: var(--kind-slides);
+  --color-kind-code: var(--kind-code);
+  --color-kind-folder: var(--kind-folder);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { color-scheme: light; overflow-x: clip; }
+  html[data-theme="dark"] { color-scheme: dark; }
+  body { @apply bg-background text-foreground antialiased; font-family: var(--font-sans); }
+  h1, h2, h3 { font-family: var(--font-display); }
+}
+
+/* The appearance swatches preview each skin with its own colors. */
+.swatch {
+  background: var(--sample-paper);
+  color: var(--sample-ink);
+  font-family: var(--sample-font);
+}
+.swatch i { background: var(--sample-accent); }
