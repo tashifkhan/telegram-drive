@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Telegram Drive plan</title>
+<style>
+  body { margin: 0; font-family: var(--font-sans); color: var(--foreground); line-height: 1.45; }
+  h1 { font-size: 26px; letter-spacing: -0.03em; margin: 0 0 6px; font-weight: 650; }
+  h2 { font-size: 16px; margin: 22px 0 8px; font-weight: 650; }
+  p { margin: 0 0 8px; }
+  .muted { color: var(--muted-foreground); font-size: 13px; }
+  .box { background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; }
+  .warn { background: var(--warning-surface); }
+  .bad { background: var(--destructive-surface); color: var(--destructive); border-color: transparent; }
+  .ok { background: var(--secondary); }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  @media (max-width: 760px) { .grid3, .grid2, .arch, .phases { grid-template-columns: 1fr; } }
+  h3 { margin: 0 0 6px; font-size: 13px; }
+  ul { margin: 0; padding-left: 16px; }
+  li { margin: 3px 0; font-size: 13px; }
+  code { font-family: var(--font-mono); font-size: 11.5px; background: var(--code-background); padding: 1px 4px; border-radius: 4px; }
+  .arch { display: grid; grid-template-columns: 150px 28px 1fr 28px 150px; gap: 6px; align-items: stretch; }
+  .node { background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; }
+  .node b { display: block; font-size: 13px; }
+  .node span { display: block; margin-top: 4px; font-size: 12px; color: var(--muted-foreground); }
+  .arrow { display: flex; align-items: center; justify-content: center; color: var(--muted-foreground); font-size: 18px; }
+  .mid { display: grid; gap: 6px; }
+  .phases { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 8px; }
+  .phase { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; background: var(--card); color: var(--card-foreground); }
+  .phase .n { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.06em; color: var(--muted-foreground); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; background: var(--card); color: var(--card-foreground); }
+  .scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-foreground); background: var(--secondary); }
+  tr:last-child td { border-bottom: 0; }
+  .cmd { font-family: var(--font-mono); font-size: 12px; background: var(--code-background); border-radius: var(--radius); padding: 10px 12px; }
+</style>
+</head>
+<body>
+  <h1>One process. A CLI that exits. A schedule that lives inside the API.</h1>
+  <p class="muted">Replaces the Postgres, Celery, Redis, Meilisearch roadmap. Typer is the management command. APScheduler is the clock. Neither is a service you supervise.</p>
+
+  <h2>What runs</h2>
+  <div class="arch">
+    <div class="node"><b>Browser or shell</b><span>Next.js on :3000, or <code>tgdrive</code> once and done.</span></div>
+    <div class="arrow">→</div>
+    <div class="mid">
+      <div class="node"><b>FastAPI, one uvicorn worker, :8000</b><span>Auth, folders, upload, download, search. httpx awaits Telegram without a worker process.</span></div>
+      <div class="node"><b>APScheduler in the lifespan</b><span>AsyncIOScheduler. Starts with the app, stops with the app. Daily import is off until configured. max_instances 1, coalesce on.</span></div>
+      <div class="node"><b>SQLite, data/tgdrive.db</b><span>users, folders, files, telegram_metadata, activities, and the job run log. One file.</span></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="node"><b>Telegram Bot API</b><span>sendDocument and getFile. Tokens rotate. No token means data/objects/ on disk.</span></div>
+  </div>
+
+  <h2>Why these two, and not a broker</h2>
+  <div class="grid3">
+    <div class="box ok">
+      <h3>Typer, not "Tabular"</h3>
+      <ul>
+        <li>The FastAPI author wrote it. Click underneath.</li>
+        <li>Same job as Django <code>manage.py</code>: a command imports the app's functions, runs, exits.</li>
+        <li>First commands: <code>import-channel</code>, <code>create-user</code>, <code>files</code>.</li>
+        <li>Does not stay resident, so it costs nothing while you are not using it.</li>
+      </ul>
+    </div>
+    <div class="box ok">
+      <h3>APScheduler, in-process</h3>
+      <ul>
+        <li>The import function is the same one the CLI calls. The scheduler just calls it on a cron.</li>
+        <li>No beat process, no Redis, no result backend.</li>
+        <li>Fits only while there is one API process. That is the deploy.</li>
+        <li>Host cron can call the Typer command instead, if the API is not always up. Not both.</li>
+      </ul>
+    </div>
+    <div class="box bad">
+      <h3>Still rejected</h3>
+      <ul>
+        <li>Celery and Redis: a broker plus a forked worker for a call httpx already awaits.</li>
+        <li>FastStream and NATS: smaller, still a second server. Wait until an upload must survive the API dying.</li>
+        <li>Postgres and Meilisearch: servers for a catalogue one SQLite file holds.</li>
+        <li>A resident Pyrogram sync daemon: the import is a command, then it leaves.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>The trap</h2>
+  <div class="box warn">
+    <p>APScheduler starts in the FastAPI lifespan. Every uvicorn worker runs that lifespan. <code>--workers 2</code> imports the channel twice. Two machines do the same.</p>
+    <p>The rule is one worker. <code>max_instances=1</code> only stops overlap inside that process. It does not coordinate across processes. A second process is the day the scheduler moves out, or each job takes a SQLite lock and the loser skips.</p>
+  </div>
+
+  <h2>Import, both ways in</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Trigger</th><th>Calls</th><th>Writes</th><th>When</th></tr></thead>
+    <tbody>
+      <tr><td><code>tgdrive import-channel</code></td><td>the import function, then the process ends</td><td>new files as is_orphan, a run row</td><td>you typed it, or host cron did</td></tr>
+      <tr><td>APScheduler, daily</td><td>the same function</td><td>the same rows</td><td>API is up and the setting is on</td></tr>
+      <tr><td>Upload from the browser</td><td>not the importer</td><td>a normal file in the open folder</td><td>every upload</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">Dedup is <code>file_unique_id</code> already in telegram_metadata. A message the drive itself uploaded is skipped. A message someone dropped in the chat becomes an orphan until <code>PATCH /api/files/{id}/move</code>.</p>
+
+  <h2>Phases</h2>
+  <div class="phases">
+    <div class="phase">
+      <div class="n">PHASE 1 · IN THE REPO</div>
+      <h3>The drive</h3>
+      <ul>
+        <li>Auth, nested folders, upload, download, dedup, search, stats.</li>
+        <li>Tests pass. Frontend home page calls the API.</li>
+        <li>No scheduler and no CLI yet.</li>
+      </ul>
+    </div>
+    <div class="phase">
+      <div class="n">PHASE 2 · NEXT</div>
+      <h3>Commands, one clock, less buffering</h3>
+      <ul>
+        <li>Typer: import-channel, create-user, files.</li>
+        <li>APScheduler in the lifespan. Daily import defaults off.</li>
+        <li>Run log in SQLite.</li>
+        <li>Stream downloads. One retry on 429, then fail.</li>
+        <li>SECRET_KEY required when PORT is set.</li>
+      </ul>
+    </div>
+    <div class="phase">
+      <div class="n">PHASE 3 · MEASURE FIRST</div>
+      <h3>Not scheduled</h3>
+      <ul>
+        <li>NATS only if an upload must outlive the process.</li>
+        <li>Postgres only if two machines share the catalogue. The scheduler leaves at the same time.</li>
+        <li>Another search engine only if LIKE gets slow.</li>
+        <li>Range requests only if video seeking needs them.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Memory, roughly, on a box you leave on</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Old paper</th><th>Sits in RAM the whole time</th><th>This plan</th></tr></thead>
+    <tbody>
+      <tr><td>FastAPI</td><td>yes</td><td>yes, one worker</td></tr>
+      <tr><td>Postgres</td><td>yes, a couple hundred MB idle</td><td>no, SQLite is a file</td></tr>
+      <tr><td>Redis</td><td>yes, as broker and as a cache</td><td>no service. Breadcrumbs sit in an lru_cache inside the API. File bytes are not cached.</td></tr>
+      <tr><td>Celery worker</td><td>yes, a forked interpreter</td><td>no</td></tr>
+      <tr><td>Meilisearch</td><td>yes</td><td>no</td></tr>
+      <tr><td>Sync daemon</td><td>yes</td><td>no, a command or a daily call</td></tr>
+      <tr><td>APScheduler</td><td>was not in the paper</td><td>a library inside the API, not a process</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>Where a cache would have gone</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Lookup</th><th>How often it repeats</th><th>Where it lives</th></tr></thead>
+    <tbody>
+      <tr><td>Folder breadcrumb</td><td>every file listing walks parents</td><td><code>functools.lru_cache</code> in the API process, dropped when a folder changes</td></tr>
+      <tr><td>Which bot token is next</td><td>every upload</td><td>an integer on the pool object</td></tr>
+      <tr><td>Session check</td><td>every request</td><td>verify the HMAC, then one indexed read of <code>users</code> by id. No session row to cache</td></tr>
+      <tr><td>File listing, search, stats</td><td>when the browser asks</td><td>SQLite. The file is on this disk. A cache would be a second copy</td></tr>
+      <tr><td>Downloaded bytes</td><td>when someone opens a file</td><td>not kept. The response is the copy. Telegram holds the original</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">Redis earns its place when many app servers need one shared cache, or when the database is on another machine and the round trip hurts. This deploy is one process and one file. Adding Redis would spend RAM to avoid a local read.</p>
+
+  <h2>How you run it</h2>
+  <div class="cmd">cd backend<br>uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1<br>uv run tgdrive import-channel</div>
+  <p class="muted">The second line is the CLI. It is not left running. Written into readme.md as the replacement roadmap.</p>
+</body>
+</html>

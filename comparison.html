@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Telegram Drive against the other repo</title>
+<style>
+  body { margin: 0; font-family: var(--font-sans); color: var(--foreground); line-height: 1.45; }
+  h1 { font-size: 26px; letter-spacing: -0.03em; margin: 0 0 6px; font-weight: 650; }
+  h2 { font-size: 16px; margin: 22px 0 8px; font-weight: 650; }
+  p { margin: 0 0 8px; }
+  .muted { color: var(--muted-foreground); font-size: 13px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  @media (max-width: 760px) { .row, .two { grid-template-columns: 1fr; } }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .card {
+    background: var(--card); color: var(--card-foreground);
+    border: 1px solid var(--border); border-radius: var(--radius); padding: 12px;
+  }
+  .card h3 { margin: 0 0 6px; font-size: 13px; font-weight: 650; }
+  .card ul { margin: 0; padding-left: 16px; }
+  .card li { margin: 3px 0; font-size: 13px; }
+  .bad { background: var(--destructive-surface); color: var(--destructive); border-color: transparent; }
+  .warn { background: var(--warning-surface); }
+  .ok { background: var(--secondary); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; background: var(--card); color: var(--card-foreground); }
+  .scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-foreground); background: var(--secondary); }
+  tr:last-child td { border-bottom: 0; }
+  code { font-family: var(--font-mono); font-size: 11.5px; background: var(--code-background); padding: 1px 4px; border-radius: 4px; }
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  @media (max-width: 760px) { .flow { grid-template-columns: 1fr 1fr; } }
+  .step { background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; }
+  .step b { display: block; font-size: 13px; margin-bottom: 4px; }
+  .step span { display: block; font-family: var(--font-mono); font-size: 10px; color: var(--muted-foreground); margin-bottom: 4px; }
+  .step p { font-size: 12px; color: var(--muted-foreground); margin: 0; }
+  .pill { display: inline-block; font-family: var(--font-mono); font-size: 10px; border: 1px solid var(--border); border-radius: 99px; padding: 2px 7px; margin: 0 4px 4px 0; }
+</style>
+</head>
+<body>
+  <h1>Three versions. One of them runs.</h1>
+  <p class="muted">OTCS is the Render app. The paper is readme.md in tashifkhan/telegram-drive. The build is what is now in that repo's backend/ and the home page.</p>
+
+  <div class="row">
+    <div class="card bad">
+      <h3>OTCS, the other repo</h3>
+      <ul>
+        <li>Express in server.ts. Same process serves the React site.</li>
+        <li>Index is server-storage/metadata.json, rewritten whole on every change.</li>
+        <li>Telegram sendDocument and getFile are real. Health said telegramConfigured true.</li>
+        <li>Landing page, SVG, and meta description say Flask and SQLite. Neither exists. Zero Python files.</li>
+        <li>Folders always store parentId null. Delete does not touch Telegram. Logout revoke set dies on restart.</li>
+      </ul>
+    </div>
+    <div class="card warn">
+      <h3>Your paper</h3>
+      <ul>
+        <li>FastAPI, async Postgres with ltree, Redis, Celery, Pyrogram pool, sync daemon, Meilisearch, Docker.</li>
+        <li>Files split from telegram_metadata. Orphans for channel messages nobody has filed yet.</li>
+        <li>Range streaming, chunked upload, FloodWait retry.</li>
+        <li>The repo behind it was main.py printing hello, empty dependencies, and a Next mock of movies and bots.</li>
+      </ul>
+    </div>
+    <div class="card ok">
+      <h3>What got built</h3>
+      <ul>
+        <li>FastAPI on port 8000. SQLite file at data/tgdrive.db. Not a JSON blob.</li>
+        <li>Real tables: users, folders, files, telegram_metadata, activities.</li>
+        <li>Bot token pool, local fallback, SHA-256 dedup, nested folders, orphans, move, owner-scoped search.</li>
+        <li>Typer CLI. APScheduler in the API process, off unless IMPORT_SCHEDULE is set. One uvicorn worker.</li>
+        <li>Telegram downloads stream. A 429 tries the next token once. SECRET_KEY is required when PORT is set.</li>
+        <li>15 pytest passes. Next home page calls the API. Mock admin and video pages left alone.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>What moved, what did not</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Piece</th><th>OTCS</th><th>Paper</th><th>In the repo now</th></tr></thead>
+    <tbody>
+      <tr><td>Auth</td><td>scrypt, HMAC token, 24h</td><td>JWT, 1440 min</td><td>scrypt, HMAC token, SECRET_KEY from env</td></tr>
+      <tr><td>Index</td><td>one JSON file</td><td>Postgres + ltree</td><td>SQLite. Nested parent_id, not ltree</td></tr>
+      <tr><td>Telegram</td><td>one bot token</td><td>Pyrogram pool, user sessions</td><td>Bot API, round-robin over BOT_TOKENS</td></tr>
+      <tr><td>No tokens</td><td>writes a fake file id</td><td>not specified</td><td>data/objects/, storage_mode local-relay, no fake id</td></tr>
+      <tr><td>Folders</td><td>flat</td><td>materialized path</td><td>parent_id, GET /api/folders/{id}</td></tr>
+      <tr><td>Dedup</td><td>sha256 stored, unused</td><td>file_unique_id</td><td>same user + same sha256 reuses the row</td></tr>
+      <tr><td>Orphans</td><td>none</td><td>sync daemon sets is_orphan</td><td>import-channel writes them. Move clears the flag. No resident daemon</td></tr>
+      <tr><td>Search</td><td>client filter</td><td>Meilisearch</td><td>SQL LIKE, owner scoped</td></tr>
+      <tr><td>Workers</td><td>request holds the bytes</td><td>Celery + Redis</td><td>still in the request. APScheduler only runs the daily import</td></tr>
+      <tr><td>Streaming</td><td>buffers the whole file</td><td>Range + ByteStreamer</td><td>Telegram body is streamed. Range requests are not</td></tr>
+      <tr><td>Delete</td><td>JSON only</td><td>not specified</td><td>SQL row plus local bytes. Telegram message stays</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>How a file moves now</h2>
+  <div class="flow">
+    <div class="step"><span>01 browser</span><b>DriveApp</b><p>Sign in, token in localStorage. Upload posts multipart to :8000 with folderId.</p></div>
+    <div class="step"><span>02 fastapi</span><b>Ownership, hash</b><p>Bearer check, 25 MB, sanitize name. Matching sha256 for this user returns duplicateOf and skips Telegram.</p></div>
+    <div class="step"><span>03 storage</span><b>Pool or disk</b><p>BOT_TOKENS set: sendDocument, next token each call. Else write data/objects/*.bin.</p></div>
+    <div class="step"><span>04 sqlite</span><b>Two rows</b><p>files holds the logical file. telegram_metadata holds message id and file id. Download joins them.</p></div>
+  </div>
+
+  <h2>Routes</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th></th><th>Path</th><th>From</th></tr></thead>
+    <tbody>
+      <tr><td>GET</td><td><code>/api/health</code></td><td>OTCS shape. Text now says FastAPI + SQLite</td></tr>
+      <tr><td>POST</td><td><code>/api/auth/register</code> <code>/login</code></td><td>OTCS. Seeds four folders</td></tr>
+      <tr><td>GET</td><td><code>/api/auth/me</code></td><td>OTCS</td></tr>
+      <tr><td>GET POST</td><td><code>/api/folders</code></td><td>OTCS, plus parentId that is actually stored</td></tr>
+      <tr><td>GET</td><td><code>/api/folders/{id}</code></td><td>paper, list children</td></tr>
+      <tr><td>POST</td><td><code>/api/files/upload</code></td><td>OTCS relay, paper dedup</td></tr>
+      <tr><td>GET</td><td><code>/api/files</code> <code>/{id}/download</code></td><td>OTCS</td></tr>
+      <tr><td>GET</td><td><code>/api/files/orphans</code></td><td>paper</td></tr>
+      <tr><td>PATCH</td><td><code>/api/files/{id}/move</code></td><td>paper. Clears is_orphan</td></tr>
+      <tr><td>DELETE</td><td><code>/api/files/{id}</code></td><td>OTCS, also drops telegram_metadata</td></tr>
+      <tr><td>GET</td><td><code>/api/search</code> <code>/api/dashboard/stats</code></td><td>paper route, OTCS stats payload</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>Where it lives</h2>
+  <p>
+    <span class="pill">backend/app/main.py</span>
+    <span class="pill">app/db.py</span>
+    <span class="pill">app/core/security.py</span>
+    <span class="pill">app/services/telegram.py</span>
+    <span class="pill">app/cli.py</span>
+    <span class="pill">app/scheduler.py</span>
+    <span class="pill">app/routers/files.py</span>
+    <span class="pill">tests/test_api.py</span>
+    <span class="pill">tests/test_phase2.py</span>
+    <span class="pill">frontend/lib/api.ts</span>
+    <span class="pill">frontend/components/DriveApp.tsx</span>
+  </p>
+  <div class="two">
+    <div class="card">
+      <h3>Run</h3>
+      <p><code>cd backend && uv run uvicorn app.main:app --port 8000 --workers 1</code></p>
+      <p><code>uv run tgdrive import-channel</code></p>
+      <p><code>cd frontend && bun run start</code></p>
+      <p class="muted">Copy backend/.env.example to .env before using a real bot. Empty tokens keep bytes in data/objects/. Leave IMPORT_SCHEDULE empty unless this process should poll the chat.</p>
+    </div>
+    <div class="card warn">
+      <h3>Still paper only</h3>
+      <ul>
+        <li>Postgres, ltree, Alembic</li>
+        <li>Celery, Redis, upload progress</li>
+        <li>Pyrogram sync daemon. The CLI and the in-process schedule replace it</li>
+        <li>Meilisearch</li>
+        <li>HTTP Range streaming</li>
+        <li>Docker Compose</li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>

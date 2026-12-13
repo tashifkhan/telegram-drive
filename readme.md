@@ -1,52 +1,63 @@
-# Telegram Drive: Distributed Cloud Storage Backend
+# Telegram Drive
 
 ## Project Overview
 
-This is a high-performance, asynchronous file storage backend designed to leverage Telegram's cloud infrastructure as a persistent storage layer. Unlike simple wrapper scripts, this system utilizes a service-oriented architecture (SOA) to decouple metadata management from physical storage, enabling features such as virtual file systems, two-way synchronization, and high-concurrency streaming.
+A self-hosted file drive. The browser talks to one FastAPI process. That process stores the catalogue in a SQLite file and the bytes in a private Telegram chat, through the Bot API.
 
-The system is designed for self-hosted deployment on Virtual Private Servers (VPS), utilizing a containerized environment to ensure reproducibility and scalability.
+The earlier draft of this document specified Postgres, Redis, Celery, Meilisearch, a Pyrogram daemon, and Docker Compose. That is the wrong shape for a box one person runs. Those services sit in memory whether or not a file is moving. This plan keeps one Python process and one database file.
+
+## Self-hosting
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/tashifkhan/telegram-drive/main/install.sh | bash
+```
+
+Or from a checkout, `./install.sh`. The installer asks where to put the app, whether to run it in Docker or from source, which port to use, and who can reach it. Then it builds the app and runs `tgdrive setup`, which creates the admin account and connects Telegram: it checks the bot token with Telegram, finds the channel the bot was added to, and sends a test file. Every answer can be changed later under Settings in the web app.
+
+Docker is the default. One container runs FastAPI, which also serves the built web app, on one port. Everything it keeps is in `./data`: the SQLite file plus any files not yet moved to Telegram.
+
+```bash
+docker compose up -d                           # without the installer
+docker compose run --rm drive tgdrive setup    # first-run questions
+```
+
+After installing, `./drive` manages it:
+
+| Command | What it does |
+| :--- | :--- |
+| `./drive status` | Is the server up, can the bot post, how many files |
+| `./drive logs` | Follow the server log |
+| `./drive setup` | Ask the setup questions again, then restart |
+| `./drive update` | `git pull`, rebuild, restart |
+| `./drive backup` | Copy the database to `backups/` while it runs |
+| `./drive users`, `create-user`, `reset-password`, `promote` | Accounts |
+
+For an unattended install, pass `--yes` and set `TGDRIVE_ADMIN_EMAIL`, `TGDRIVE_ADMIN_PASSWORD`, and optionally `TGDRIVE_BOT_TOKEN` and `TGDRIVE_CHAT_ID`. `./install.sh --help` lists the flags.
+
+On macOS with Colima, install somewhere under your home folder. Colima only shares that folder with containers.
 
 ## System Architecture
 
-The application is architected as a modular monolith. It serves client requests via a REST API while offloading heavy I/O operations (uploads, downloads, synchronization) to background workers.
-
-### High-Level Data Flow
-
 ```mermaid
-graph TD
-    Client[Client Application] -->|HTTPS/REST| Nginx[Reverse Proxy]
-    Nginx -->|Proxy| API[FastAPI Server]
-    
-    subgraph "Data Persistence Layer"
-        API -->|Read/Write Metadata| DB[(PostgreSQL)]
-        API -->|Cache/Broker| Redis[(Redis)]
-        API -->|Search Index| Meili[Meilisearch]
-    end
-    
-    subgraph "Background Processing"
-        API -->|Enqueue Task| Redis
-        Redis -->|Consume Task| Worker[Celery Worker]
-        Redis -->|Consume Task| Sync[Sync Service]
-    end
-    
-    subgraph "Storage Layer (Telegram)"
-        Worker -->|MTProto Upload/Stream| TG[Telegram Data Centers]
-        Sync -->|Long Poll Events| TG
-    end
-    
-    Sync -->|Write Orphan Files| DB
-    Sync -->|Update Index| Meili
-
+graph LR
+    Browser[Next.js] -->|HTTPS /api| API[FastAPI]
+    API --> DB[(SQLite file)]
+    API -->|sendDocument / getFile| TG[Telegram Bot API]
+    API -.->|only if no bot token| Disk[data/objects]
 ```
 
-### Component Description
+FastAPI awaits Telegram with httpx. Other requests keep running while one upload waits on the network. A second process is not required for that.
 
-1. **FastAPI Backend**: Handles authentication, file system logic, and metadata management. It does not handle heavy file I/O directly to avoid blocking the event loop.
-2. **PostgreSQL (Async)**: Stores the virtual file system structure (using `ltree`), user data, and the mapping between logical files and Telegram message IDs.
-3. **Redis**: Acts as the message broker for Celery and a caching layer for user sessions and upload progress tracking.
-4. **Celery Workers**: Handle long-running tasks such as file uploads, thumbnail generation, and metadata extraction.
-5. **Sync Service**: A specialized daemon that maintains persistent connections to Telegram channels to detect external file additions (two-way sync).
-6. **Telegram Client Pool**: A rotation mechanism managing multiple bot tokens and user sessions to distribute load and mitigate Telegram's API rate limits.
+### What each part does
+
+1. **FastAPI.** Auth, folders, uploads, downloads, search, stats. One process, port 8000.
+2. **SQLite.** Users, nested folders, files, Telegram pointers, activity. File at `data/tgdrive.db`. Foreign keys on. No separate database server.
+3. **Telegram Bot API.** Where the bytes go when `BOT_TOKENS` and `STORAGE_CHAT_ID` are set. Tokens rotate per upload. The browser never sees them.
+4. **Local objects.** Fallback directory when no token is configured. Same catalogue row, `storage_mode = local-relay`.
+
+### Explicitly not in this deploy
+
+Postgres, Redis, Celery, Meilisearch, NATS, and a long-polling sync daemon. NATS plus FastStream is a smaller broker than Celery plus Redis, and it is still a broker for a job the API process can do itself. Revisit a queue only when an upload must survive this process dying mid-request.
 
 ---
 
@@ -62,10 +73,10 @@ erDiagram
     USERS ||--o{ FOLDERS : owns
     
     FOLDERS {
-        uuid id PK
-        string name
-        ltree path "Materialized Path"
-        uuid parent_id FK
+        text id PK
+        text name
+        text parent_id FK "NULL at the root"
+        text owner_id FK
     }
     
     FILES {
@@ -95,170 +106,107 @@ erDiagram
 
 ### Key Design Decisions
 
-* **ltree Extension**: Used for the `folders` table to enable recursive queries (e.g., "select all children of folder X") in sub-millisecond time.
-* **Orphan State**: Files detected via the Sync Service are inserted into `files` with `is_orphan=True` and `folder_id=NULL`. This allows them to exist in the system before the user organizes them.
-* **Physical Separation**: The `telegram_metadata` table allows for potential future migrations (e.g., splitting a large file across multiple messages) without changing the `files` table ID.
+* **Parent pointer, not ltree.** A personal tree is shallow. `parent_id` plus an index answers "what is in this folder." Listing every descendant can be a short walk later, without a Postgres extension.
+* **Orphan flag.** `is_orphan` stays on `files` so a future import can drop unsorted channel messages into the catalogue. Nothing listens to the channel yet. `PATCH /api/files/{id}/move` clears the flag.
+* **Two tables.** `files` is the thing the user sees. `telegram_metadata` is the message that holds the bytes. Splitting a large file across messages later does not rename the file.
 
 ---
 
-## Technical Stack Specification
+## Technical Stack
 
-* **Language**: Python 3.11+
-* **Web Framework**: FastAPI (0.109+)
-* **Database**: PostgreSQL 16
-* **ORM**: SQLAlchemy 2.0 (Async) + Alembic
-* **Asynchronous Task Queue**: Celery 5.3 + Redis 7
-* **Telegram Interface**: Pyrogram (Async MTProto Client)
-* **Search Engine**: Meilisearch
-* **Containerization**: Docker & Docker Compose
+* **Language**: Python 3.12
+* **API**: FastAPI, uvicorn, httpx
+* **Database**: SQLite, used through the standard library. No ORM.
+* **Passwords**: scrypt. Session token is HMAC-SHA256, secret from `SECRET_KEY`.
+* **Bytes**: Telegram Bot API. Local files only when no token is set.
+* **Frontend**: Next.js. The browser calls `/api` on the Next origin. `next.config.ts` proxies that to `API_ORIGIN` (default `http://127.0.0.1:8000`). Set `NEXT_PUBLIC_API_BASE_URL` only if the browser must call the API host directly.
+* **Search**: SQLite FTS5 on file name and category, porter tokenizer, limited to the signed-in user. Prefix match, ranked with `bm25`.
+* **Cache**: none as a service. The catalogue is a local SQLite file. A Redis in front of it would copy rows the process can read itself. The few repeated lookups live in the API process: an `lru_cache` for folder breadcrumbs, and the bot-token rotation counter. Downloaded file bytes are not cached. They are the user's files, and holding them in RAM duplicates Telegram.
 
----
+The upload queue and the search index live in the same SQLite file. No Meilisearch, no Redis, no broker. No container is required to run it.
 
-## Implementation Roadmap
+Two libraries sit next to FastAPI without adding a service:
 
-This plan breaks down the development into five distinct phases to ensure a robust delivery.
+* **Typer** for the CLI. Same role as Django's `manage.py`: `tgdrive import-channel`, `tgdrive create-user`, `tgdrive files`. It imports the app's own functions and exits. It does not stay running.
+* **APScheduler** (`AsyncIOScheduler`) inside the FastAPI lifespan, for the one or two jobs worth repeating. Job rows go in the same SQLite file. `max_instances=1` and `coalesce=True`, so a missed run becomes one run, not a pile.
 
-### Phase 1: Foundation & Authentication (Week 1)
-
-**Goal**: Establish the project structure, database connectivity, and user management.
-
-1. **Project Skeleton**: Initialize Poetry project, Docker Compose configuration (Postgres, Redis, Web containers).
-2. **Database Modeling**: Implement SQLAlchemy models for `User`, `Folder`, and `File`. Configure Alembic for migrations.
-3. **Authentication Module**:
-* Implement `POST /auth/register` and `/auth/login`.
-* Implement JWT issuance and validation middleware.
-* Create `get_current_user` dependency.
-
-
-4. **Folder Logic**:
-* Enable `ltree` extension in Postgres.
-* Implement `POST /folders` (Create) and `GET /folders/{id}` (List contents).
-
-
-
-### Phase 2: The Telegram Engine (Week 2)
-
-**Goal**: Implement the core logic for interacting with Telegram's MTProto API.
-
-1. **Client Pool Manager**: Create the `TelegramClientPool` class to initialize multiple `Pyrogram.Client` instances from the configuration.
-2. **Upload Logic**:
-* Implement the `upload_to_telegram` Celery task.
-* Logic: Receive file stream -> Chunk -> Upload to Storage Channel -> Return `message_id`.
-
-
-3. **Download/Stream Logic**:
-* Implement `ByteStreamer` class.
-* Logic: Accept `Range` header -> Calculate offset -> Request chunk from Telegram -> Yield bytes to response.
-
-
-4. **File CRUD**: Connect the Telegram Engine to the API.
-* `POST /files/upload`: Handling multipart uploads.
-* `GET /files/{id}/download`: Streaming response.
-
-
-
-### Phase 3: Synchronization Service (Week 3)
-
-**Goal**: Implement the "Two-Way Sync" to detect files added directly to Telegram.
-
-1. **Event Listener**: Create a standalone service (`app/services/sync.py`) that launches Pyrogram listeners on configured `SYNC_CHANNEL_IDS`.
-2. **Ingestion Pipeline**:
-* On `Message` event: Extract metadata (Name, Size, MIME).
-* Check `telegram_metadata` for `file_unique_id` (Deduplication).
-* If new: Insert into `files` as `is_orphan=True`.
-
-
-3. **Orphan Management API**:
-* `GET /files/orphans`: List unsorted files.
-* `PATCH /files/{id}/move`: Logic to assign a folder and remove the orphan flag.
-
-
-
-### Phase 4: Search & Metadata (Week 4)
-
-**Goal**: Integrate Meilisearch for full-text capabilities.
-
-1. **Search Infrastructure**: Add Meilisearch to Docker Compose.
-2. **Indexing Service**:
-* Create signals (SQLAlchemy event listeners) on the `File` model.
-* On `INSERT/UPDATE`: Push document to Meilisearch index.
-* On `DELETE`: Remove from index.
-
-
-3. **Search API**: Implement `GET /search` with query parameters and filters (type, size range).
-
-### Phase 5: Production Hardening (Week 5)
-
-**Goal**: Prepare for deployment.
-
-1. **Nginx/Traefik Configuration**: Set up reverse proxy, SSL termination, and rate limiting.
-2. **Error Handling**: Global exception handlers for standardizing API error responses.
-3. **Documentation**: Generate OpenAPI/Swagger documentation.
-4. **Optimization**: Add database indexes on `owner_id`, `folder_id`, and `is_orphan`.
+Run uvicorn with one worker. APScheduler starts once per process, so `--workers 2` runs every job twice. If that ever changes, the job has to take a SQLite lock before doing work. Until then, one worker is the rule.
 
 ---
 
-## Deployment Guide
+## Roadmap
 
-### Prerequisites
+Three phases. The first is in the repo. The other two stay inside the same process until a measurement says otherwise.
 
-* Ubuntu/Debian VPS (2GB RAM minimum recommended).
-* Docker Engine & Docker Compose plugin.
-* Domain name pointing to the VPS IP.
+### Phase 1: One process, done
 
-### Configuration (`.env`)
+Already implemented and covered by `backend/tests/test_api.py`.
 
-Create a `.env` file in the root directory:
+1. Register, login, bearer auth, four default folders.
+2. Nested folders via `parent_id`. Contents at `GET /api/folders/{id}`.
+3. Upload to Telegram or `data/objects/`. SHA-256 dedup per user. 25 MB, 10 files.
+4. Download through the API. The bot token stays on the server.
+5. Orphan list and move. Search. Dashboard stats.
+6. Next.js home page talks to those routes. The old mock browser is no longer the index page.
 
-```ini
-# Application Secrets
-SECRET_KEY=change_this_to_a_secure_random_string
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=1440
+### Phase 2: Commands and one schedule
 
-# Database & Cache
-POSTGRES_USER=tgdrive
-POSTGRES_PASSWORD=secure_db_password
-POSTGRES_DB=tgdrive
-REDIS_URL=redis://redis:6379/0
+Implemented. Typer is how a human runs a job. APScheduler is how the same function runs while the API is up.
 
-# Telegram Configuration
-API_ID=12345
-API_HASH=your_api_hash
-# Comma-separated bot tokens
-BOT_TOKENS=1234:Token1,5678:Token2
-# Comma-separated channel IDs (negative integers)
-SYNC_CHANNEL_IDS=-10012345678,-10087654321
+1. `tgdrive import-channel`. Read recent documents from the storage chat, skip any `file_unique_id` already in `telegram_metadata`, insert the rest as `is_orphan`. The same function is what the scheduler calls.
+2. `tgdrive create-user` and `tgdrive files` for the operations that should not need the browser.
+3. Scheduler starts in the FastAPI lifespan and shuts down with it. First job: import the channel daily, behind a setting that defaults off.
+4. Record each run in SQLite (started, finished, error) so the CLI can print the last one.
+5. Stream the Telegram download to the response instead of reading it into a `bytes` object. On HTTP 429, try the next token once, then fail.
+6. Require `SECRET_KEY` when `PORT` is set, so a public boot cannot mint a secret that dies on restart.
 
-# Search Configuration
-MEILI_MASTER_KEY=secure_master_key
-MEILI_HOST=http://meilisearch:7700
+The import is not a resident Pyrogram session. It runs, writes orphans, and returns. Cron on the host can call `tgdrive import-channel` instead of APScheduler if the API is not always on. Do not run both.
 
-```
+### Phase 3: Only if a real limit shows up
 
-### Docker Compose Orchestration
+Each item needs a reason. "The paper had it" is not a reason.
 
-Run the entire stack with a single command:
+1. **A queue.** Consider FastStream on NATS JetStream only when an upload must outlive the API process. Until then it is an extra server for a call httpx already awaits. APScheduler does not change that test.
+2. **Postgres.** Consider it when two machines must share the catalogue. A second machine is also the point where the in-process scheduler has to go, because both would fire.
+3. **Another search engine.** Consider it when `LIKE` on the owner's filenames is slow. A personal catalogue will not get there.
+4. **Range requests.** After streaming works, and only if video playback needs seeking.
+
+Search and the upload queue are in this process. FTS5 indexes `files.name` and `files.category`. A Telegram upload is written to disk, indexed, and returned immediately. A task in the API process then calls `sendDocument`, writes `telegram_metadata`, and deletes the local copy. Three failures leave the job as `error` and the bytes on disk. Downloads serve the local copy until that send finishes.
+
+---
+
+## Deployment
+
+Python 3.12, uv, and a bot that can post into the storage chat. A 512 MB box is enough, because the only long-lived state is the API process and a file.
 
 ```bash
-docker-compose up -d --build
-
+cd backend
+cp .env.example .env   # set SECRET_KEY, BOT_TOKENS, STORAGE_CHAT_ID
+uv sync
+uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
 ```
 
-### System Services
+The frontend is separate:
 
-| Service | Internal Port | Description |
+```bash
+cd frontend
+bun install
+bun run build
+bun run start
+```
+
+| Process | Port | Holds |
 | --- | --- | --- |
-| `backend` | 8000 | Main FastAPI application. |
-| `worker` | N/A | Celery worker for uploads/background tasks. |
-| `sync` | N/A | Dedicated process for Telegram event listening. |
-| `db` | 5432 | PostgreSQL database. |
-| `redis` | 6379 | Message broker and cache. |
-| `meilisearch` | 7700 | Search engine. |
+| `uvicorn app.main:app` | 8000 | API, SQLite, in-flight uploads, the scheduler. One worker. |
+| `next start` | 3000 | The UI. Optional. The API is usable without it. |
+| `tgdrive …` | none | A Typer command. Starts, uses the same SQLite file, exits. |
 
-## Security Considerations
+There is no worker, no broker, and no database server to supervise. The CLI is not a service.
 
-1. **API Security**: All endpoints (except auth) are protected via JWT.
-2. **Bot Permissions**: Bots used in the pool must be administrators in the Storage Channels to read/write messages.
-3. **Data Privacy**: While the metadata is on your VPS, the physical files reside on Telegram servers. Do not store sensitive, unencrypted data if you do not trust Telegram's storage guarantees.
-4. **Rate Limiting**: The client pool handles distribution, but excessive concurrent uploads may still trigger Telegram's flood waits. The system is designed to catch `FloodWait` exceptions and retry automatically via Celery.
+## Security
+
+1. Every route except register, login, and health requires the bearer token.
+2. Queries include `owner_id`. A guessed file id from another account returns 404.
+3. Bot tokens stay in the server environment. Downloads are proxied, not redirected to `api.telegram.org`.
+4. The file bytes live on Telegram's servers. Do not upload something you would not put in that chat.
+5. Without `BOT_TOKENS`, bytes sit in `data/objects/` on the same disk as the catalogue. Treat that directory as private.
