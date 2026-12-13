@@ -1,0 +1,7 @@
+# Self-host install output
+/data/
+/backups/
+/.env
+
+# Dev data: SQLite catalogue and local file copies
+backend/data/
